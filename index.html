@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARCADO - Reto de 20 Niveles</title>
+    <style>
+        :root {
+            --azul: #3498DB;
+            --verde: #27AE60;
+            --amarillo: #F1C40F;
+            --crema: #FEF9E7;
+            --oscuro: #2C3E50;
+            --naranja: #E67E22;
+            --blanco: #FFFFFF;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex; flex-direction: column; align-items: center;
+            background-color: var(--crema); color: var(--oscuro);
+            margin: 0; padding: 20px; min-height: 100vh;
+        }
+
+        /* --- CONTENEDORES DE PANTALLA --- */
+        #setupScreen, #gameScreen, #gameOverScreen {
+            text-align: center; background: var(--blanco); padding: 30px;
+            border-radius: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border: 4px solid var(--amarillo); width: 100%; max-width: 500px;
+        }
+
+        #gameScreen, #gameOverScreen { display: none; }
+
+        /* --- ESTILOS VISUALES --- */
+        h1 { font-size: 3.5rem; margin: 0; color: var(--azul); text-shadow: 2px 2px var(--amarillo); }
+        
+        .category-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 25px;
+        }
+
+        .btn {
+            padding: 15px; font-size: 1.1rem; border: none; border-radius: 12px;
+            cursor: pointer; font-weight: bold; transition: 0.3s; color: white;
+        }
+
+        .cat-btn { background: var(--azul); box-shadow: 0 4px 0 #2980B9; }
+        .cat-btn:hover { background: var(--oscuro); transform: translateY(-2px); }
+        
+        .retry-btn { background: var(--naranja); margin-top: 20px; width: 100%; font-size: 1.3rem; }
+
+        .stats {
+            display: flex; justify-content: space-between;
+            background: var(--crema); padding: 10px 20px;
+            border-radius: 50px; margin-bottom: 20px; font-weight: bold; border: 2px solid var(--amarillo);
+        }
+
+        #wordDisplay {
+            font-size: 2.2rem; letter-spacing: 8px; margin: 20px 0;
+            font-weight: 900; text-transform: uppercase; min-height: 50px;
+        }
+
+        #keyboard {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); gap: 8px;
+        }
+
+        .key {
+            padding: 12px 5px; border: none; background: #eee;
+            border-radius: 8px; cursor: pointer; font-weight: bold;
+            box-shadow: 0 3px 0 #ccc; font-size: 1rem;
+        }
+
+        .key:disabled { opacity: 0.4; box-shadow: none; transform: translateY(3px); }
+
+        canvas { background: white; border-radius: 15px; margin-bottom: 10px; }
+
+        .final-score { font-size: 4rem; color: var(--naranja); margin: 10px 0; font-weight: 900; }
+
+        @keyframes shake {
+            0% { transform: rotate(0deg); }
+            25% { transform: rotate(2deg); }
+            75% { transform: rotate(-2deg); }
+            100% { transform: rotate(0deg); }
+        }
+        .shake { animation: shake 0.3s ease-in-out; }
+    </style>
+</head>
+<body>
+
+    <div id="setupScreen">
+        <h1>ARCADO</h1>
+        <p>Adivina las palabras aleatorias.<br>Si fallas, vuelves al Nivel 1.</p>
+        <div class="category-grid">
+            <button class="btn cat-btn" onclick="startGame('ANIMALES')">🐾 Animales</button>
+            <button class="btn cat-btn" onclick="startGame('COMIDA')">🍕 Comida</button>
+            <button class="btn cat-btn" onclick="startGame('OBJETOS')">🛠️ Objetos</button>
+            <button class="btn cat-btn" onclick="startGame('PAISES')">🌍 Países</button>
+        </div>
+    </div>
+
+    <div id="gameScreen">
+        <div class="stats">
+            <span>NIVEL: <span id="lvlNum" style="color:var(--azul)">1</span>/20</span>
+            <span id="catName" style="color:var(--naranja)">-</span>
+        </div>
+        <canvas id="hangmanCanvas" width="200" height="200"></canvas>
+        <div id="wordDisplay">_ _ _</div>
+        <div id="keyboard"></div>
+        <button id="nextBtn" class="btn" style="display:none; background:var(--verde); margin-top:20px; width:100%" onclick="nextLevel()">¡Siguiente Nivel!</button>
+    </div>
+
+    <div id="gameOverScreen">
+        <h1 style="color:var(--naranja); margin:0;">GAME OVER</h1>
+        <p>La palabra era: <b id="revealWord" style="text-decoration: underline;">-</b></p>
+        <hr style="border: 1px solid #eee; margin: 20px 0;">
+        <p>NIVELES SUPERADOS:</p>
+        <div class="final-score" id="finalLevel">0</div>
+        <button class="btn retry-btn" onclick="location.reload()">REINTENTAR</button>
+    </div>
+
+    <script>
+        // --- BASE DE DATOS (20 Niveles Progresivos) ---
+        const rawData = {
+            ANIMALES: [["PEZ", "OSA"], ["GATO", "LORO"], ["PUMA", "RANA"], ["CEBRA", "TIGRE"], ["DELFIN", "ZORRO"], ["CONEJO", "AGUILA"], ["CABALLO", "BALLENA"], ["TORTUGA", "HALCON"], ["ELEFANTE", "CANGURO"], ["GIRAFAS", "BUITRE"], ["AVESTRUZ", "GUEPARDO"], ["PELICANO", "COCODRILO"], ["FLAMENCO", "ESCORPION"], ["LANGOSTA", "PANTERA"], ["ORNITORRINCO", "ESCARABAJO"], ["LUCIERNAGA", "TARANTULA"], ["HIPOPOTAMO", "CHIMPANCE"], ["RINOCERONTE", "AVISPON"], ["MURCIELAGO", "MEDUSA"], ["PALEONTOLOGO", "DINOSAURIO"]],
+            COMIDA: [["PAN", "UVA"], ["SOPA", "TACO"], ["ARROZ", "PIZZA"], ["QUESO", "POLLO"], ["LASAÑA", "PASTA"], ["MARISCOS", "ENSALADA"], ["GUACAMOLE", "GAZPACHO"], ["CANELONES", "SALCHICHA"], ["HAMBURGUESA", "ESPAGUETIS"], ["PROFITEROLES", "BERENJENAS"], ["ESTOFADO", "CALABAZA"], ["ESPARRAGOS", "CHURRASCO"], ["TIRAMISÚ", "TORTILLA"], ["ARANDANOS", "CHAMPIÑON"], ["MOZARELLA", "FETTUCCINE"], ["GASTRONOMIA", "REPOSTERIA"], ["RAVIOLIS", "MAYONESA"], ["BROCOLI", "ALBONDIGA"], ["ZANAHORIA", "Mermelada"], ["Berenjena", "Goulash"]],
+            OBJETOS: [["WEB", "KEY"], ["MESA", "SOFA"], ["SILLA", "LAPIZ"], ["RELOJ", "CABLE"], ["CUADRO", "BOLSA"], ["LAMPARA", "CEPILLO"], ["MARTILLO", "TALADRO"], ["TECLADO", "BATERIA"], ["PROYECTOR", "LINTERNA"], ["ASPIRADORA", "CALCULADORA"], ["VENTILADOR", "MICROSCOPIO"], ["AUDIFONOS", "DICCIONARIO"], ["PARLANTE", "TELEFONIA"], ["CALENDARIO", "PASAPORTE"], ["REFRIGERADORA", "ESCRITORIO"], ["ALGORITMO", "CIBERSEGURIDAD"], ["BRÚJULA", "MALETÍN"], ["TALADRO", "MÁSCARA"], ["MÁQUINA", "LADRILLO"], ["ESTRUCTURA", "SUBMARINO"]],
+            PAISES: [["USA", "SUI"], ["PERU", "IRAN"], ["CHILE", "INDIA"], ["ITALIA", "EGIPTO"], ["FRANCIA", "BELGICA"], ["VIETNAM", "PORTUGAL"], ["TAILANDIA", "PARAGUAY"], ["AUSTRALIA", "NORUEGA"], ["DINAMARCA", "KAZAJISTAN"], ["MADAGASCAR", "LUXEMBURGO"], ["SINGAPUR", "FINLANDIA"], ["HONDURAS", "FILIPINAS"], ["PAQUISTAN", "NICARAGUA"], ["ESLOVENIA", "AFGANISTAN"], ["UZBEKISTAN", "INDONESIA"], ["GUATEMALA", "SUDÁFRICA"], ["CABO VERDE", "CAMERÚN"], ["ESLOVAQUIA", "ZIMBABUE"], ["MAURITANIA", "LITUANIA"], ["KIRGUISTÁN", "MOZAMBIQUE"]]
+        };
+
+        let currentLevel = 1;
+        let category = "";
+        let selectedWord = "";
+        let guessed = [];
+        let mistakes = 0;
+
+        const canvas = document.getElementById("hangmanCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // --- FUNCIONES DE CONTROL ---
+        function startGame(chosenCat) {
+            category = chosenCat;
+            currentLevel = 1;
+            document.getElementById("setupScreen").style.display = "none";
+            document.getElementById("gameScreen").style.display = "block";
+            loadLevel();
+        }
+
+        function loadLevel() {
+            mistakes = 0;
+            guessed = [];
+            let words = rawData[category][currentLevel - 1];
+            selectedWord = words[Math.floor(Math.random() * words.length)].toUpperCase();
+            
+            document.getElementById("lvlNum").innerText = currentLevel;
+            document.getElementById("catName").innerText = category;
+            document.getElementById("nextBtn").style.display = "none";
+            
+            draw();
+            createKeyboard();
+            updateDisplay();
+        }
+
+        function createKeyboard() {
+            const container = document.getElementById("keyboard");
+            container.innerHTML = "";
+            "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ".split("").forEach(l => {
+                const b = document.createElement("button");
+                b.innerText = l;
+                b.className = "key";
+                b.id = "key-" + l;
+                b.onclick = () => handleGuess(l);
+                container.appendChild(b);
+            });
+        }
+
+        function handleGuess(letter) {
+            const btn = document.getElementById("key-" + letter);
+            if (!btn || btn.disabled) return;
+
+            btn.disabled = true;
+            if (selectedWord.includes(letter)) {
+                guessed.push(letter);
+                updateDisplay();
+            } else {
+                mistakes++;
+                draw();
+                if (mistakes === 6) showGameOver();
+            }
+        }
+
+        function updateDisplay() {
+            const text = selectedWord.split("").map(l => guessed.includes(l) ? l : "_").join(" ");
+            document.getElementById("wordDisplay").innerText = text;
+            if (!text.includes("_")) {
+                document.querySelectorAll(".key").forEach(k => k.disabled = true);
+                if (currentLevel === 20) {
+                    alert("¡ERES UNA LEYENDA! Has completado ARCADO 🏆");
+                    location.reload();
+                } else {
+                    document.getElementById("nextBtn").style.display = "block";
+                }
+            }
+        }
+
+        function showGameOver() {
+            document.getElementById("gameScreen").style.display = "none";
+            document.getElementById("gameOverScreen").style.display = "block";
+            document.getElementById("gameOverScreen").classList.add("shake");
+            document.getElementById("revealWord").innerText = selectedWord;
+            document.getElementById("finalLevel").innerText = currentLevel - 1;
+        }
+
+        function nextLevel() {
+            currentLevel++;
+            loadLevel();
+        }
+
+        // --- SOPORTE TECLADO FÍSICO ---
+        document.addEventListener('keydown', (e) => {
+            if (document.getElementById("gameScreen").style.display === "block") {
+                const key = e.key.toUpperCase();
+                if (/^[A-ZÑ]$/.test(key)) handleGuess(key);
+                if (e.key === "Enter" && document.getElementById("nextBtn").style.display === "block") nextLevel();
+            }
+        });
+
+        // --- DIBUJO ---
+        function draw() {
+            ctx.clearRect(0,0,200,200);
+            ctx.strokeStyle = "#5D4037"; ctx.lineWidth = 5; ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(20, 185); ctx.lineTo(180, 185); // Suelo
+            ctx.moveTo(50, 185); ctx.lineTo(50, 15);   // Poste
+            ctx.lineTo(130, 15); ctx.lineTo(130, 35);  // Cuerda
+            ctx.stroke();
+
+            ctx.lineWidth = 3; ctx.strokeStyle = (mistakes >= 5) ? "#E67E22" : "#2C3E50";
+            if(mistakes > 0) { ctx.beginPath(); ctx.arc(130, 50, 15, 0, Math.PI*2); ctx.stroke(); } 
+            if(mistakes > 1) { ctx.beginPath(); ctx.moveTo(130, 65); ctx.lineTo(130, 120); ctx.stroke(); } 
+            if(mistakes > 2) { ctx.beginPath(); ctx.moveTo(130, 75); ctx.lineTo(105, 100); ctx.stroke(); }
+            if(mistakes > 3) { ctx.beginPath(); ctx.moveTo(130, 75); ctx.lineTo(155, 100); ctx.stroke(); }
+            if(mistakes > 4) { ctx.beginPath(); ctx.moveTo(130, 120); ctx.lineTo(110, 160); ctx.stroke(); }
+            if(mistakes > 5) { ctx.beginPath(); ctx.moveTo(130, 120); ctx.lineTo(150, 160); ctx.stroke(); }
+        }
+    </script>
+</body>
+</html>
